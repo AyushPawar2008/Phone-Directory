@@ -1,11 +1,8 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <mysql.h>
 #include <time.h>
-
-#define MAX_CONTACTS 500
 
 typedef struct Contact
 {
@@ -33,14 +30,54 @@ typedef struct Deleted
 } Deleted;
 
 MYSQL *conn = NULL;
-
 Contact *root = NULL;
 Call *callHead = NULL;
 Call *callTail = NULL;
 Deleted *stackTop = NULL;
 
+int bstInsertSuccess = 1;
+
+void clearInput();
+void readLine(char value[], int size);
+int validPhone(char phone[]);
+
 Contact *insertContact(Contact *root, Contact value);
+Contact *searchByName(Contact *root, char name[]);
+Contact *searchByPhone(Contact *root, char phone[]);
+Contact *deleteContact(Contact *root, char name[]);
+void displayContacts(Contact *root);
+void freeBST(Contact *root);
+
+int pushDeleted(Contact contact);
+int isStackEmpty();
+Contact popDeleted();
+void freeStack();
+
 void addCallToLog(char name[], char timeValue[]);
+void printCallLog(int newestFirst);
+void freeCallLog();
+
+void collectContacts(Contact *root, Contact arr[], int *count);
+void sortByCallCount(Contact arr[], int count);
+void displayMostCalled(Contact *root);
+
+int connectDB();
+int dbInsertContact(Contact *contact);
+int dbUpdateContact(Contact *contact);
+int dbDeleteContact(int id);
+int dbRecordCall(Contact *contact);
+int dbLoadContacts();
+int dbLoadCallLog();
+void closeDB();
+
+void addNewContact();
+void searchContactByName();
+void searchContactByPhone();
+void updateContactDetails();
+void deleteContactDetails();
+void undoDelete();
+void makeCall();
+void showMenu();
 
 #include "db.c"
 #include "bst.c"
@@ -57,15 +94,11 @@ void clearInput()
     }
 }
 
-void readLine(char text[], int size)
+void readLine(char value[], int size)
 {
-    if (fgets(text, size, stdin) != NULL)
+    if (fgets(value, size, stdin) != NULL)
     {
-        text[strcspn(text, "\n")] = '\0';
-    }
-    else
-    {
-        text[0] = '\0';
+        value[strcspn(value, "\n")] = '\0';
     }
 }
 
@@ -87,7 +120,8 @@ int validPhone(char phone[])
 
 void addNewContact()
 {
-    Contact contact;
+    Contact contact = {0};
+    int id;
 
     printf("\nEnter contact name: ");
     readLine(contact.name, sizeof(contact.name));
@@ -100,7 +134,7 @@ void addNewContact()
 
     if (searchByName(root, contact.name) != NULL)
     {
-        printf("Contact already exists.\n");
+        printf("A contact with this name already exists.\n");
         return;
     }
 
@@ -120,7 +154,7 @@ void addNewContact()
     contact.left = NULL;
     contact.right = NULL;
 
-    int id = dbInsertContact(&contact);
+    id = dbInsertContact(&contact);
 
     if (id == 0)
     {
@@ -129,7 +163,15 @@ void addNewContact()
     }
 
     contact.id = id;
+
     root = insertContact(root, contact);
+
+    if (!bstInsertSuccess)
+    {
+        dbDeleteContact(contact.id);
+        printf("Contact could not be added because memory allocation failed.\n");
+        return;
+    }
 
     printf("Contact added successfully.\n");
 }
@@ -149,7 +191,7 @@ void searchContactByName()
         return;
     }
 
-    printf("\nContact found:");
+    printf("\nContact found.");
     printf("\nID: %d", found->id);
     printf("\nName: %s", found->name);
     printf("\nPhone: %s", found->phone);
@@ -159,10 +201,16 @@ void searchContactByName()
 
 void searchContactByPhone()
 {
-    char phone[20];
+    char phone[11];
 
-    printf("\nEnter phone number: ");
+    printf("\nEnter phone number to search: ");
     readLine(phone, sizeof(phone));
+
+    if (!validPhone(phone))
+    {
+        printf("Enter a valid 10-digit phone number.\n");
+        return;
+    }
 
     Contact *found = searchByPhone(root, phone);
 
@@ -172,21 +220,24 @@ void searchContactByPhone()
         return;
     }
 
-    printf("\nContact found:");
+    printf("\nContact found.");
+    printf("\nID: %d", found->id);
     printf("\nName: %s", found->name);
     printf("\nPhone: %s", found->phone);
-    printf("\nEmail: %s\n", found->email);
+    printf("\nEmail: %s", found->email);
+    printf("\nCall Count: %d\n", found->callCount);
 }
 
 void updateContactDetails()
 {
     char name[50];
-    int choice;
+    Contact updated;
+    Contact *found;
 
-    printf("\nEnter contact name to update: ");
+    printf("\nEnter the name of the contact to update: ");
     readLine(name, sizeof(name));
 
-    Contact *found = searchByName(root, name);
+    found = searchByName(root, name);
 
     if (found == NULL)
     {
@@ -194,50 +245,28 @@ void updateContactDetails()
         return;
     }
 
-    Contact updated = *found;
+    updated = *found;
 
-    printf("\n1. Update phone number");
-    printf("\n2. Update email");
-    printf("\nEnter choice: ");
+    printf("Enter new phone number: ");
+    readLine(updated.phone, sizeof(updated.phone));
 
-    if (scanf("%d", &choice) != 1)
+    if (!validPhone(updated.phone))
     {
-        clearInput();
-        printf("Invalid choice.\n");
+        printf("Phone number must contain exactly 10 digits.\n");
         return;
     }
 
-    clearInput();
-
-    if (choice == 1)
-    {
-        printf("Enter new phone number: ");
-        readLine(updated.phone, sizeof(updated.phone));
-
-        if (!validPhone(updated.phone))
-        {
-            printf("Invalid phone number. Enter exactly 10 digits.\n");
-            return;
-        }
-    }
-    else if (choice == 2)
-    {
-        printf("Enter new email: ");
-        readLine(updated.email, sizeof(updated.email));
-    }
-    else
-    {
-        printf("Invalid choice.\n");
-        return;
-    }
+    printf("Enter new email: ");
+    readLine(updated.email, sizeof(updated.email));
 
     if (!dbUpdateContact(&updated))
     {
-        printf("Update failed in database.\n");
+        printf("Contact update failed in the database.\n");
         return;
     }
 
-    updateContact(found, updated.phone, updated.email);
+    strcpy(found->phone, updated.phone);
+    strcpy(found->email, updated.email);
 
     printf("Contact updated successfully.\n");
 }
@@ -245,11 +274,12 @@ void updateContactDetails()
 void deleteContactDetails()
 {
     char name[50];
+    Contact *found;
 
-    printf("\nEnter contact name to delete: ");
+    printf("\nEnter the name of the contact to delete: ");
     readLine(name, sizeof(name));
 
-    Contact *found = searchByName(root, name);
+    found = searchByName(root, name);
 
     if (found == NULL)
     {
@@ -261,14 +291,14 @@ void deleteContactDetails()
 
     if (!pushDeleted(deleted))
     {
-        printf("Contact deletion cancelled because Undo storage failed.\n");
+        printf("Contact could not be stored for undo.\n");
         return;
     }
 
     if (!dbDeleteContact(deleted.id))
     {
-        Contact temp = popDeleted();
-        printf("Database deletion failed. Contact was not deleted.\n");
+        popDeleted();
+        printf("Contact could not be deleted from the database.\n");
         return;
     }
 
@@ -279,45 +309,55 @@ void deleteContactDetails()
 
 void undoDelete()
 {
+    Contact restored;
+    int id;
+
     if (isStackEmpty())
     {
-        printf("\nNothing to undo.\n");
+        printf("\nThere is no deleted contact to restore.\n");
         return;
     }
 
-    Contact restored = stackTop->contact;
+    restored = popDeleted();
 
-    if (searchByName(root, restored.name) != NULL)
-    {
-        printf("A contact with this name already exists.\n");
-        return;
-    }
-
-    int id = dbInsertContact(&restored);
+    id = dbInsertContact(&restored);
 
     if (id == 0)
     {
-        printf("Could not restore contact in database.\n");
+        pushDeleted(restored);
+        printf("Contact could not be restored in the database.\n");
         return;
     }
 
     restored.id = id;
+    restored.left = NULL;
+    restored.right = NULL;
 
-    Contact popped = popDeleted();
     root = insertContact(root, restored);
 
-    printf("Contact restored successfully: %s\n", popped.name);
+    if (!bstInsertSuccess)
+    {
+        dbDeleteContact(restored.id);
+        pushDeleted(restored);
+        printf("Contact could not be restored because memory allocation failed.\n");
+        return;
+    }
+
+    printf("Deleted contact restored successfully.\n");
 }
 
 void makeCall()
 {
     char name[50];
     char timeValue[20];
+    time_t currentTime;
+    struct tm *localTime;
+    Contact *found;
 
-    printf("\nEnter contact name to call: ");
+    printf("\nEnter the contact name to call: ");
     readLine(name, sizeof(name));
 
-    Contact *found = searchByName(root, name);
+    found = searchByName(root, name);
 
     if (found == NULL)
     {
@@ -327,14 +367,14 @@ void makeCall()
 
     if (!dbRecordCall(found))
     {
-        printf("Could not save call in database.\n");
+        printf("Call could not be recorded in the database.\n");
         return;
     }
 
     found->callCount++;
 
-    time_t currentTime = time(NULL);
-    struct tm *localTime = localtime(&currentTime);
+    currentTime = time(NULL);
+    localTime = localtime(&currentTime);
 
     if (localTime == NULL)
     {
@@ -357,25 +397,25 @@ void showMenu()
 
     do
     {
-        printf("\n========== PHONE DIRECTORY ==========");
-        printf("\n1. Add Contact");
-        printf("\n2. View All Contacts (A-Z)");
-        printf("\n3. Search Contact by Name");
-        printf("\n4. Search Contact by Phone");
-        printf("\n5. Update Contact");
-        printf("\n6. Delete Contact");
-        printf("\n7. Undo Delete");
-        printf("\n8. Make a Call");
-        printf("\n9. View Call Log (Newest First)");
-        printf("\n10. View Call Log (Oldest First)");
-        printf("\n11. Most Called Contacts");
-        printf("\n0. Exit");
-        printf("\nEnter your choice: ");
+        printf("\n========== PHONE DIRECTORY ==========\n");
+        printf("1. Add Contact\n");
+        printf("2. Search Contact by Name\n");
+        printf("3. Search Contact by Phone\n");
+        printf("4. Update Contact\n");
+        printf("5. Delete Contact\n");
+        printf("6. Undo Delete\n");
+        printf("7. Display All Contacts\n");
+        printf("8. Make a Call\n");
+        printf("9. Display Call Log (Newest First)\n");
+        printf("10. Display Call Log (Oldest First)\n");
+        printf("11. Display Most Called Contacts\n");
+        printf("0. Exit\n");
+        printf("Enter your choice: ");
 
         if (scanf("%d", &choice) != 1)
         {
             clearInput();
-            printf("Please enter a valid number.\n");
+            printf("Invalid input. Enter a number.\n");
             continue;
         }
 
@@ -388,27 +428,30 @@ void showMenu()
                 break;
 
             case 2:
-                displayContacts(root);
-                break;
-
-            case 3:
                 searchContactByName();
                 break;
 
-            case 4:
+            case 3:
                 searchContactByPhone();
                 break;
 
-            case 5:
+            case 4:
                 updateContactDetails();
                 break;
 
-            case 6:
+            case 5:
                 deleteContactDetails();
                 break;
 
-            case 7:
+            case 6:
                 undoDelete();
+                break;
+
+            case 7:
+                if (root == NULL)
+                    printf("\nNo contacts available.\n");
+                else
+                    displayContacts(root);
                 break;
 
             case 8:
@@ -428,7 +471,7 @@ void showMenu()
                 break;
 
             case 0:
-                printf("Exiting Phone Directory...\n");
+                printf("\nExiting Phone Directory.\n");
                 break;
 
             default:
@@ -440,6 +483,8 @@ void showMenu()
 
 int main()
 {
+    printf("========== PHONE DIRECTORY ==========\n");
+
     if (!connectDB())
     {
         printf("Unable to start Phone Directory.\n");
@@ -448,13 +493,21 @@ int main()
 
     if (!dbLoadContacts())
     {
-        printf("Warning: Contacts could not be loaded.\n");
+        printf("Unable to load contacts from database.\n");
+        closeDB();
+        return 1;
     }
 
     if (!dbLoadCallLog())
     {
-        printf("Warning: Call history could not be loaded.\n");
+        printf("Unable to load call history from database.\n");
+        freeBST(root);
+        root = NULL;
+        closeDB();
+        return 1;
     }
+
+    printf("Phone Directory started successfully.\n");
 
     showMenu();
 
