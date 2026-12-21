@@ -122,22 +122,22 @@ The project is tested for:
 ## Output Screenshots
 
 ### 1. Main Menu
-![Main Menu](screenshots/Main-menu.jpeg)
+![Main Menu](<screenshots/Main Menu.jpeg>)
 
 ### 2. Add and Search Contact
-![Add and Search Contact](screenshots/ADD and Search.jpeg)
+![Add and Search Contact](<screenshots/ADD and Search Contact.jpeg>)
 
 ### 3. Update, Delete and Undo Contact
-![Update Delete and Undo](screenshots/Delete a contact.jpeg)
+![Update Delete and Undo](<screenshots/Delete a contact.jpeg>)
 
 ### 4. Call Log
-![Call Log](screenshots/Call log.jpeg)
+![Call Log](<screenshots/Call log.jpeg>)
 
 ### 5. Most Called Contacts
-![Most Called Contacts](screenshots/Most called Contacts.jpeg)
+![Most Called Contacts](<screenshots/Most called Contacts.jpeg>)
 
 ### 6. MySQL Database
-![MySQL Database](screenshots/MYSQL Database.jpeg)
+![MySQL Database](<screenshots/MYSQL Databse.jpeg>)
 
 ## Conclusion
 
