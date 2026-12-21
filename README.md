@@ -60,7 +60,7 @@ Stores call ID, contact name and call date and time.
 
 ## Project File Structure
 
-```text
+
 Phone-Directory/
 │
 ├── main.c
@@ -71,37 +71,30 @@ Phone-Directory/
 ├── call_log.c
 ├── sorting.c
 └── README.md
-```
+
 
 ## How to Run the Project
 
 ### Step 1: Clone the Repository
 
-```bash
 git clone https://github.com/AyushPawar2008/Phone-Directory.git
-```
 
 ### Step 2: Open the Project Folder
 
-```bash
 cd Phone-Directory
-```
 
 ### Step 3: Set Up the Database
 
-Execute the `database.sql` file in MySQL Workbench to create the database, tables and MySQL user.
+Execute the database.sql file in MySQL Workbench to create the database, tables and MySQL user.
 
 ### Step 4: Compile the Program
 
-```powershell
 gcc main.c -o phone.exe -I"C:\Program Files\MySQL\MySQL Server 26.10\include" -L"C:\Program Files\MySQL\MySQL Server 26.10\lib" -l:libmysql.lib
-```
+
 
 ### Step 5: Run the Program
 
-```powershell
 .\phone.exe
-```
 
 ## Testing
 
