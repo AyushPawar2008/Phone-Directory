@@ -8,7 +8,7 @@ collectContacts(root->left, arr, count);
 //Copy Current Contact into array
 if(*count < 500)
 {
-    arr[*count] = root;
+    arr[*count] = *root;
     arr[*count].left = NULL;
     arr[*count].right = NULL;
     (*count)++;
@@ -17,9 +17,9 @@ if(*count < 500)
 //To vist RIght child
 collectContacts(root->right, arr, count);
 }
-void sortByCallCount(Conatct arr[], int count)
+void sortByCallCount(Contact arr[], int count)
 {
-    for(int i = 0, i < count - i; i++)
+    for(int i = 0; i < count - 1; i++)
     {
         for(int j = 0; j < count - i; j++)
         {
