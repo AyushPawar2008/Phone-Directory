@@ -61,6 +61,9 @@ Stores call ID, contact name and call date and time.
 ## Project File Structure
 
 
+## Project File Structure
+
+```text
 Phone-Directory/
 │
 ├── main.c
@@ -70,7 +73,15 @@ Phone-Directory/
 ├── stack.c
 ├── call_log.c
 ├── sorting.c
-└── README.md
+├── README.md
+└── screenshots/
+    ├── main-menu.png
+    ├── add-search.png
+    ├── update-delete-undo.png
+    ├── call-log.png
+    ├── most-called.png
+    └── database.png
+```
 
 
 ## How to Run the Project
