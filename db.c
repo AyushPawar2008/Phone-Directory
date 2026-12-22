@@ -1,3 +1,45 @@
+static int getNextContactId()
+{
+    MYSQL_RES *result;
+    MYSQL_ROW row;
+    int nextId = 0;
+
+    if (mysql_query(conn,
+        "SELECT COALESCE(MAX(contact_id), 0) + 1 FROM contacts"))
+    {
+        printf("ID error: %s\n", mysql_error(conn));
+        return 0;
+    }
+
+    result = mysql_store_result(conn);
+
+    if (result == NULL)
+        return 0;
+
+    row = mysql_fetch_row(result);
+
+    if (row != NULL)
+        nextId = atoi(row[0]);
+
+    mysql_free_result(result);
+
+    return nextId;
+}
+
+static void resetContactAutoIncrement()
+{
+    char query[100];
+    int nextId = getNextContactId();
+
+    if (nextId == 0)
+        return;
+
+    sprintf(query, "ALTER TABLE contacts AUTO_INCREMENT = %d", nextId);
+
+    if (mysql_query(conn, query))
+        printf("Auto increment reset warning: %s\n", mysql_error(conn));
+}
+
 int connectDB()
 {
     conn = mysql_init(NULL);
@@ -35,29 +77,105 @@ int executeQuery(char query[])
 
 int dbInsertContact(Contact *contact)
 {
-    char name[101], phone[21], email[101], query[500];
+    char name[101], phone[21], email[101], query[600];
+    int id;
 
-    mysql_real_escape_string(conn, name, contact->name, strlen(contact->name));
-    mysql_real_escape_string(conn, phone, contact->phone, strlen(contact->phone));
-    mysql_real_escape_string(conn, email, contact->email, strlen(contact->email));
+    id = getNextContactId();
+
+    if (id == 0)
+        return 0;
+
+    mysql_real_escape_string(conn, name, contact->name,
+                             strlen(contact->name));
+
+    mysql_real_escape_string(conn, phone, contact->phone,
+                             strlen(contact->phone));
+
+    mysql_real_escape_string(conn, email, contact->email,
+                             strlen(contact->email));
 
     sprintf(query,
-            "INSERT INTO contacts(name, phone, email, call_count) "
-            "VALUES('%s', '%s', '%s', %d)",
-            name, phone, email, contact->callCount);
+            "INSERT INTO contacts(contact_id, name, phone, email, call_count) "
+            "VALUES(%d, '%s', '%s', '%s', %d)",
+            id, name, phone, email, contact->callCount);
 
     if (!executeQuery(query))
         return 0;
 
-    return (int)mysql_insert_id(conn);
+    resetContactAutoIncrement();
+
+    return id;
+}
+
+int dbRestoreContact(Contact *contact)
+{
+    char name[101], phone[21], email[101], query[600];
+
+    if (contact->id <= 0)
+        return 0;
+
+    mysql_real_escape_string(conn, name, contact->name,
+                             strlen(contact->name));
+
+    mysql_real_escape_string(conn, phone, contact->phone,
+                             strlen(contact->phone));
+
+    mysql_real_escape_string(conn, email, contact->email,
+                             strlen(contact->email));
+
+    if (!executeQuery("START TRANSACTION"))
+        return 0;
+
+    sprintf(query,
+            "UPDATE contacts SET contact_id = -contact_id "
+            "WHERE contact_id >= %d",
+            contact->id);
+
+    if (!executeQuery(query))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    if (!executeQuery(
+        "UPDATE contacts SET contact_id = -contact_id + 1 "
+        "WHERE contact_id < 0"))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    sprintf(query,
+            "INSERT INTO contacts(contact_id, name, phone, email, call_count) "
+            "VALUES(%d, '%s', '%s', '%s', %d)",
+            contact->id, name, phone, email, contact->callCount);
+
+    if (!executeQuery(query))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    if (!executeQuery("COMMIT"))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    resetContactAutoIncrement();
+
+    return 1;
 }
 
 int dbUpdateContact(Contact *contact)
 {
     char phone[21], email[101], query[400];
 
-    mysql_real_escape_string(conn, phone, contact->phone, strlen(contact->phone));
-    mysql_real_escape_string(conn, email, contact->email, strlen(contact->email));
+    mysql_real_escape_string(conn, phone, contact->phone,
+                             strlen(contact->phone));
+
+    mysql_real_escape_string(conn, email, contact->email,
+                             strlen(contact->email));
 
     sprintf(query,
             "UPDATE contacts SET phone='%s', email='%s' "
@@ -69,23 +187,69 @@ int dbUpdateContact(Contact *contact)
 
 int dbDeleteContact(int id)
 {
-    char query[150];
+    char query[200];
+
+    if (!executeQuery("START TRANSACTION"))
+        return 0;
 
     sprintf(query, "DELETE FROM contacts WHERE contact_id=%d", id);
-    return executeQuery(query);
+
+    if (!executeQuery(query))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    if (mysql_affected_rows(conn) == 0)
+    {
+        executeQuery("ROLLBACK");
+        printf("Contact ID not found in database.\n");
+        return 0;
+    }
+
+    sprintf(query,
+            "UPDATE contacts SET contact_id = -contact_id "
+            "WHERE contact_id > %d",
+            id);
+
+    if (!executeQuery(query))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    if (!executeQuery(
+        "UPDATE contacts SET contact_id = -contact_id - 1 "
+        "WHERE contact_id < 0"))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    if (!executeQuery("COMMIT"))
+    {
+        executeQuery("ROLLBACK");
+        return 0;
+    }
+
+    resetContactAutoIncrement();
+
+    return 1;
 }
 
 int dbRecordCall(Contact *contact)
 {
     char name[101], query[400];
 
-    mysql_real_escape_string(conn, name, contact->name, strlen(contact->name));
+    mysql_real_escape_string(conn, name, contact->name,
+                             strlen(contact->name));
 
     if (!executeQuery("START TRANSACTION"))
         return 0;
 
     sprintf(query,
-            "UPDATE contacts SET call_count=call_count+1 WHERE contact_id=%d",
+            "UPDATE contacts SET call_count=call_count+1 "
+            "WHERE contact_id=%d",
             contact->id);
 
     if (!executeQuery(query))
@@ -94,7 +258,9 @@ int dbRecordCall(Contact *contact)
         return 0;
     }
 
-    sprintf(query, "INSERT INTO call_log(contact_name) VALUES('%s')", name);
+    sprintf(query,
+            "INSERT INTO call_log(contact_name) VALUES('%s')",
+            name);
 
     if (!executeQuery(query))
     {
