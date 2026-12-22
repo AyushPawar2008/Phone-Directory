@@ -1,4 +1,3 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,6 +57,7 @@ void displayMostCalled(Contact *root);
 int connectDB();
 int executeQuery(char query[]);
 int dbInsertContact(Contact *contact);
+int dbRestoreContact(Contact *contact);
 int dbUpdateContact(Contact *contact);
 int dbDeleteContact(int id);
 int dbRecordCall(Contact *contact);
@@ -125,6 +125,19 @@ Contact *searchById(Contact *root, int id)
     return searchById(root->right, id);
 }
 
+void updateContactIds(Contact *root, int startingId, int change)
+{
+    if (root == NULL)
+        return;
+
+    updateContactIds(root->left, startingId, change);
+
+    if (root->id >= startingId)
+        root->id += change;
+
+    updateContactIds(root->right, startingId, change);
+}
+
 void addNewContact()
 {
     Contact contact = {0};
@@ -180,7 +193,7 @@ void addNewContact()
         return;
     }
 
-    printf("Contact added successfully.\n");
+    printf("Contact added successfully. ID: %d\n", id);
 }
 
 void searchContactByName()
@@ -242,6 +255,7 @@ void updateContactDetails()
     char name[50];
     Contact *found;
     Contact updated;
+    int choice;
 
     printf("\nEnter contact name to update: ");
     readLine(name, sizeof(name));
@@ -259,8 +273,6 @@ void updateContactDetails()
     printf("\n1. Update Phone Number\n");
     printf("2. Update Email\n");
     printf("Enter your choice: ");
-
-    int choice;
 
     if (scanf("%d", &choice) != 1)
     {
@@ -347,9 +359,11 @@ void deleteContactDetails()
         return;
     }
 
+    updateContactIds(root, id + 1, -1);
+
     root = deleteContact(root, name);
 
-    printf("Contact deleted successfully.\n");
+    printf("Contact deleted successfully. IDs have been updated.\n");
 }
 
 void undoDelete()
@@ -364,24 +378,31 @@ void undoDelete()
 
     deleted = popDeleted();
 
-    if (dbInsertContact(&deleted) == 0)
+    if (!dbRestoreContact(&deleted))
     {
         pushDeleted(deleted);
         printf("Contact could not be restored in the database.\n");
         return;
     }
 
+    updateContactIds(root, deleted.id, 1);
+
     root = insertContact(root, deleted);
 
     if (!bstInsertSuccess)
     {
-        dbDeleteContact(deleted.id);
+        updateContactIds(root, deleted.id + 1, -1);
+
+        if (!dbDeleteContact(deleted.id))
+            printf("Warning: Database rollback failed. Check the database before continuing.\n");
+
         pushDeleted(deleted);
+
         printf("Contact could not be restored because memory allocation failed.\n");
         return;
     }
 
-    printf("Contact restored successfully.\n");
+    printf("Contact restored successfully. Original ID: %d\n", deleted.id);
 }
 
 void makeCall()

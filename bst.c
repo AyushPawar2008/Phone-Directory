@@ -20,9 +20,19 @@ static Contact *insertContactHelper(Contact *root, Contact value)
     int result = strcmp(value.name, root->name);
 
     if (result < 0)
-        root->left = insertContactHelper(root->left, value);
+    {
+        Contact *newLeft = insertContactHelper(root->left, value);
+
+        if (bstInsertSuccess)
+            root->left = newLeft;
+    }
     else if (result > 0)
-        root->right = insertContactHelper(root->right, value);
+    {
+        Contact *newRight = insertContactHelper(root->right, value);
+
+        if (bstInsertSuccess)
+            root->right = newRight;
+    }
 
     return root;
 }
